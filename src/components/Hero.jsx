@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { motion, useAnimation } from 'framer-motion';
+import { motion, useAnimation, useMotionValue, useSpring, useTransform } from 'framer-motion';
 import WireframeHero from './WireframeHero';
 
 const NOISE_SVG = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E`;
@@ -225,10 +225,11 @@ export default function Hero() {
   const tickControls = useAnimation();
   const [time, setTime] = useState('');
   
-  const [cursorX, setCursorX] = useState(null);
-  const [isHovering, setIsHovering] = useState(false);
-  const mouseX = useRef(null);
-  const rafId = useRef(null);
+  const mouseX = useMotionValue(typeof window !== 'undefined' ? window.innerWidth : 2000);
+  const smoothX = useSpring(mouseX, { damping: 30, stiffness: 120 });
+  const clipPath = useTransform(smoothX, v => `inset(0 0 0 ${v}px)`);
+
+  const [hasInteracted, setHasInteracted] = useState(false);
 
   useEffect(() => {
     const update = () => {
@@ -262,7 +263,7 @@ export default function Hero() {
   }, [spineControls, tickControls]);
 
   const handleMouseMove = useCallback((e) => {
-    setIsHovering(true);
+    setHasInteracted(true);
     const rect = sectionRef.current?.getBoundingClientRect();
     if (!rect) return;
     
@@ -272,22 +273,11 @@ export default function Hero() {
     const dy = (e.clientY - rect.top - cy) / cy;
     setGhostOffset({ x: dx * 6, y: dy * 5 });
 
-    mouseX.current = e.clientX - rect.left;
-    if (!rafId.current) {
-      rafId.current = requestAnimationFrame(() => {
-        setCursorX(mouseX.current);
-        rafId.current = null;
-      });
-    }
-  }, []);
+    mouseX.set(e.clientX - rect.left);
+  }, [mouseX]);
 
   const handleMouseLeave = useCallback(() => {
-    setIsHovering(false);
-    setCursorX(null);
-    if (rafId.current) {
-      cancelAnimationFrame(rafId.current);
-      rafId.current = null;
-    }
+    // Threshold remains in place and settles smoothly thanks to useSpring
   }, []);
 
   return (
@@ -299,22 +289,20 @@ export default function Hero() {
     >
       <HeroLayer isDark={false} ghostOffset={ghostOffset} spineControls={spineControls} tickControls={tickControls} time={time} />
 
-      <div 
+      <motion.div 
         className="absolute inset-0 w-full h-full z-20 pointer-events-none"
         style={{ 
-          clipPath: cursorX !== null ? `inset(0 0 0 ${cursorX}px)` : 'inset(0 0 0 100%)',
-          transition: isHovering ? 'none' : 'clip-path 0.6s cubic-bezier(0.76, 0, 0.24, 1)',
+          clipPath: hasInteracted ? clipPath : 'inset(0 0 0 100%)',
           willChange: 'clip-path'
         }}
       >
         <HeroLayer isDark={true} ghostOffset={ghostOffset} spineControls={spineControls} tickControls={tickControls} time={time} />
-      </div>
+      </motion.div>
 
-      <div 
+      <motion.div 
         className="absolute top-0 bottom-0 w-px bg-[#808F85] opacity-40 z-30 pointer-events-none"
         style={{ 
-          left: cursorX ?? '100%',
-          transition: isHovering ? 'none' : 'left 0.6s cubic-bezier(0.76, 0, 0.24, 1)'
+          left: hasInteracted ? smoothX : '100%',
         }}
       />
     </section>
